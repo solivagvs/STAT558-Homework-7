@@ -1,0 +1,6 @@
+---
+title: "Homework-7"
+author: Bryan Sandor, Merilyn Thomas, and Tyler White
+format: html
+---
+
