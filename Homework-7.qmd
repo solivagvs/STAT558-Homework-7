@@ -2,5 +2,132 @@
 title: "Homework-7"
 author: Bryan Sandor, Merilyn Thomas, and Tyler White
 format: html
+editor_options: 
+  chunk_output_type: console
 ---
+
+# Preamble
+The purpose of this homework is to practice with fitting linear models in `R`. The data is from the UCI Machine Learning Repository concerning bike sharing rentals, available [here](https://www4.stat.ncsu.edu/online/datasets/SeoulBikeData.csv). First we "summon" the necessary packages.
+
+```{r packages}
+library(tidyverse)
+library(tidymodels)
+```
+
+
+# Reading Data
+We will read in the data directly from the source, rather than downloading it.
+
+```{r read_data}
+# an error results in this command, "fixed" by the call to "locale" command
+raw_bike_data <- read_csv(
+  "https://www4.stat.ncsu.edu/online/datasets/SeoulBikeData.csv",
+  locale = locale(encoding = "latin1")
+  )
+```
+
+# EDA
+## Tidying
+Before we start analysis, we will need to clean up the data.
+
+1. We begin by checking the data for missing values. The below command sums across all columns the counts of `NA` values.
+
+```{r missingness}
+colSums(is.na(raw_bike_data))
+```
+
+We observe there are no explicit `NA` values within the data.
+
+2. Now we check the data to ensure each of the variable values "make sense" in the context of the type.
+
+```{r column_types}
+summary(raw_bike_data)
+```
+
+Both numeric and categorical data appear to be in appropriate ranges.
+
+3. The date column was incorrectly read in as a `char` type so we will convert it to the appropriate `date` type. We use the `dmy` (for "day-month-year") command from the `lubridate` package.
+
+```{r convert_date_column}
+clean_bike_data <- raw_bike_data
+
+clean_bike_data$Date <- dmy(clean_bike_data$Date)
+
+head(clean_bike_data$Date)
+```
+
+4. Now we adjust the remaining `char` type variables to factors.
+
+```{r change_to_factors}
+clean_bike_data$Seasons <- as.factor(clean_bike_data$Seasons)
+clean_bike_data$Holiday <- as.factor(clean_bike_data$Holiday)
+clean_bike_data$`Functioning Day` <- as.factor(clean_bike_data$`Functioning Day`)
+
+clean_bike_data |> select(c(Seasons, Holiday, `Functioning Day`))
+```
+
+5. Finally, we will rename all the variables to more "friendly" names.
+
+```{r renaming}
+clean_bike_data <- clean_bike_data |> rename(
+  date = Date,
+  rent_count = `Rented Bike Count`,
+  hour = Hour,
+  temp = `Temperature(°C)`,
+  humidity = `Humidity(%)`,
+  wind_speed = `Wind speed (m/s)`,
+  visibility = `Visibility (10m)`,
+  dew_point = `Dew point temperature(°C)`,
+  sun_radiation = `Solar Radiation (MJ/m2)`,
+  rainfall = `Rainfall(mm)`,
+  snowfall = `Snowfall (cm)`,
+  season = Seasons,
+  holiday = Holiday,
+  functional_hour = `Functioning Day`
+)
+```
+
+## Analysis
+Now that the data is formatted ideally, we can do some basic analysis.
+
+6. First, let's observe summary statistics.
+
+```{r summary_stats}
+summary(clean_bike_data)
+```
+
+There are `295` observations occurring within a non-functional hour, rendering those observations irrelevant to our analysis, so we will need to remove them from our data set.
+
+```{r remove_bad_observations}
+functional_bike_data <- clean_bike_data |> filter(
+  functional_hour == "Yes"
+)
+
+summary(functional_bike_data$functional_hour)
+```
+
+7. Now that we have a fully functional, tidied data set, let's perform some analyses on it. We will summarize across the hours so each day has one observation.
+
+```{r target_data_set}
+bike_data <- functional_bike_data |> group_by(date, season, holiday) |>
+  summarize(
+    total_rent_count = sum(rent_count),
+    total_rainfall = sum(rainfall),
+    total_snowfall = sum(snowfall),
+    mean_temp = mean(temp),
+    mean_humidity = mean(humidity),
+    mean_wind_speed = mean(wind_speed),
+    mean_visibility = mean(visibility),
+    mean_dew_point = mean(dew_point),
+    mean_sun_radiation = mean(sun_radiation)
+  )
+
+head(bike_data)
+```
+
+8. Lorem ipsum
+
+```{r}
+summary(bike_data)
+```
 

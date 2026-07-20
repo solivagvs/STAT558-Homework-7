@@ -24,6 +24,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -110,8 +145,311 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
+<section id="preamble" class="level1">
+<h1>Preamble</h1>
+<p>The purpose of this homework is to practice with fitting linear models in <code>R</code>. The data is from the UCI Machine Learning Repository concerning bike sharing rentals, available <a href="https://www4.stat.ncsu.edu/online/datasets/SeoulBikeData.csv">here</a>. First we “summon” the necessary packages.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──
+✔ dplyr     1.2.1     ✔ readr     2.2.0
+✔ forcats   1.0.1     ✔ stringr   1.6.0
+✔ ggplot2   4.0.3     ✔ tibble    3.3.1
+✔ lubridate 1.9.5     ✔ tidyr     1.3.2
+✔ purrr     1.2.2     
+── Conflicts ────────────────────────────────────────── tidyverse_conflicts() ──
+✖ dplyr::filter() masks stats::filter()
+✖ dplyr::lag()    masks stats::lag()
+ℹ Use the conflicted package (&lt;http://conflicted.r-lib.org/&gt;) to force all conflicts to become errors</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidymodels)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>── Attaching packages ────────────────────────────────────── tidymodels 1.5.0 ──
+✔ broom        1.0.13     ✔ rsample      1.3.2 
+✔ dials        1.4.4      ✔ tailor       0.1.0 
+✔ infer        1.1.0      ✔ tune         2.1.0 
+✔ modeldata    1.5.1      ✔ workflows    1.3.0 
+✔ parsnip      1.6.0      ✔ workflowsets 1.1.1 
+✔ recipes      1.3.3      ✔ yardstick    1.4.0 
+── Conflicts ───────────────────────────────────────── tidymodels_conflicts() ──
+✖ scales::discard() masks purrr::discard()
+✖ dplyr::filter()   masks stats::filter()
+✖ recipes::fixed()  masks stringr::fixed()
+✖ dplyr::lag()      masks stats::lag()
+✖ yardstick::spec() masks readr::spec()
+✖ recipes::step()   masks stats::step()</code></pre>
+</div>
+</div>
+</section>
+<section id="reading-data" class="level1">
+<h1>Reading Data</h1>
+<p>We will read in the data directly from the source, rather than downloading it.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># an error results in this command, "fixed" by the call to "locale" command</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>raw_bike_data <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="st">"https://www4.stat.ncsu.edu/online/datasets/SeoulBikeData.csv"</span>,</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">locale =</span> <span class="fu">locale</span>(<span class="at">encoding =</span> <span class="st">"latin1"</span>)</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Rows: 8760 Columns: 14
+── Column specification ────────────────────────────────────────────────────────
+Delimiter: ","
+chr  (4): Date, Seasons, Holiday, Functioning Day
+dbl (10): Rented Bike Count, Hour, Temperature(°C), Humidity(%), Wind speed ...
+
+ℹ Use `spec()` to retrieve the full column specification for this data.
+ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.</code></pre>
+</div>
+</div>
+</section>
+<section id="eda" class="level1">
+<h1>EDA</h1>
+<section id="tidying" class="level2">
+<h2 class="anchored" data-anchor-id="tidying">Tidying</h2>
+<p>Before we start analysis, we will need to clean up the data.</p>
+<ol type="1">
+<li>We begin by checking the data for missing values. The below command sums across all columns the counts of <code>NA</code> values.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">colSums</span>(<span class="fu">is.na</span>(raw_bike_data))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>                     Date         Rented Bike Count                      Hour 
+                        0                         0                         0 
+          Temperature(°C)               Humidity(%)          Wind speed (m/s) 
+                        0                         0                         0 
+         Visibility (10m) Dew point temperature(°C)   Solar Radiation (MJ/m2) 
+                        0                         0                         0 
+             Rainfall(mm)             Snowfall (cm)                   Seasons 
+                        0                         0                         0 
+                  Holiday           Functioning Day 
+                        0                         0 </code></pre>
+</div>
+</div>
+<p>We observe there are no explicit <code>NA</code> values within the data.</p>
+<ol start="2" type="1">
+<li>Now we check the data to ensure each of the variable values “make sense” in the context of the type.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(raw_bike_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>        Date      Rented Bike Count      Hour       Temperature(°C) 
+ Length   :8760   Min.   :   0.0    Min.   : 0.00   Min.   :-17.80  
+ N.unique : 365   1st Qu.: 191.0    1st Qu.: 5.75   1st Qu.:  3.50  
+ N.blank  :   0   Median : 504.5    Median :11.50   Median : 13.70  
+ Min.nchar:  10   Mean   : 704.6    Mean   :11.50   Mean   : 12.88  
+ Max.nchar:  10   3rd Qu.:1065.2    3rd Qu.:17.25   3rd Qu.: 22.50  
+                  Max.   :3556.0    Max.   :23.00   Max.   : 39.40  
+  Humidity(%)    Wind speed (m/s) Visibility (10m) Dew point temperature(°C)
+ Min.   : 0.00   Min.   :0.000    Min.   :  27     Min.   :-30.600          
+ 1st Qu.:42.00   1st Qu.:0.900    1st Qu.: 940     1st Qu.: -4.700          
+ Median :57.00   Median :1.500    Median :1698     Median :  5.100          
+ Mean   :58.23   Mean   :1.725    Mean   :1437     Mean   :  4.074          
+ 3rd Qu.:74.00   3rd Qu.:2.300    3rd Qu.:2000     3rd Qu.: 14.800          
+ Max.   :98.00   Max.   :7.400    Max.   :2000     Max.   : 27.200          
+ Solar Radiation (MJ/m2)  Rainfall(mm)     Snowfall (cm)          Seasons    
+ Min.   :0.0000          Min.   : 0.0000   Min.   :0.00000   Length   :8760  
+ 1st Qu.:0.0000          1st Qu.: 0.0000   1st Qu.:0.00000   N.unique :   4  
+ Median :0.0100          Median : 0.0000   Median :0.00000   N.blank  :   0  
+ Mean   :0.5691          Mean   : 0.1487   Mean   :0.07507   Min.nchar:   6  
+ 3rd Qu.:0.9300          3rd Qu.: 0.0000   3rd Qu.:0.00000   Max.nchar:   6  
+ Max.   :3.5200          Max.   :35.0000   Max.   :8.80000                   
+      Holiday      Functioning Day
+ Length   :8760   Length   :8760  
+ N.unique :   2   N.unique :   2  
+ N.blank  :   0   N.blank  :   0  
+ Min.nchar:   7   Min.nchar:   2  
+ Max.nchar:  10   Max.nchar:   3  
+                                  </code></pre>
+</div>
+</div>
+<p>Both numeric and categorical data appear to be in appropriate ranges.</p>
+<ol start="3" type="1">
+<li>The date column was incorrectly read in as a <code>char</code> type so we will convert it to the appropriate <code>date</code> type. We use the <code>dmy</code> (for “day-month-year”) command from the <code>lubridate</code> package.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>clean_bike_data <span class="ot">&lt;-</span> raw_bike_data</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>clean_bike_data<span class="sc">$</span>Date <span class="ot">&lt;-</span> <span class="fu">dmy</span>(clean_bike_data<span class="sc">$</span>Date)</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="fu">head</span>(clean_bike_data<span class="sc">$</span>Date)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] "2017-12-01" "2017-12-01" "2017-12-01" "2017-12-01" "2017-12-01"
+[6] "2017-12-01"</code></pre>
+</div>
+</div>
+<ol start="4" type="1">
+<li>Now we adjust the remaining <code>char</code> type variables to factors.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>clean_bike_data<span class="sc">$</span>Seasons <span class="ot">&lt;-</span> <span class="fu">as.factor</span>(clean_bike_data<span class="sc">$</span>Seasons)</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>clean_bike_data<span class="sc">$</span>Holiday <span class="ot">&lt;-</span> <span class="fu">as.factor</span>(clean_bike_data<span class="sc">$</span>Holiday)</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>clean_bike_data<span class="sc">$</span><span class="st">`</span><span class="at">Functioning Day</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">as.factor</span>(clean_bike_data<span class="sc">$</span><span class="st">`</span><span class="at">Functioning Day</span><span class="st">`</span>)</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>clean_bike_data <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">c</span>(Seasons, Holiday, <span class="st">`</span><span class="at">Functioning Day</span><span class="st">`</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 8,760 × 3
+   Seasons Holiday    `Functioning Day`
+   &lt;fct&gt;   &lt;fct&gt;      &lt;fct&gt;            
+ 1 Winter  No Holiday Yes              
+ 2 Winter  No Holiday Yes              
+ 3 Winter  No Holiday Yes              
+ 4 Winter  No Holiday Yes              
+ 5 Winter  No Holiday Yes              
+ 6 Winter  No Holiday Yes              
+ 7 Winter  No Holiday Yes              
+ 8 Winter  No Holiday Yes              
+ 9 Winter  No Holiday Yes              
+10 Winter  No Holiday Yes              
+# ℹ 8,750 more rows</code></pre>
+</div>
+</div>
+<ol start="5" type="1">
+<li>Finally, we will rename all the variables to more “friendly” names.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>clean_bike_data <span class="ot">&lt;-</span> clean_bike_data <span class="sc">|&gt;</span> <span class="fu">rename</span>(</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">date =</span> Date,</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">rent_count =</span> <span class="st">`</span><span class="at">Rented Bike Count</span><span class="st">`</span>,</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">hour =</span> Hour,</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">temp =</span> <span class="st">`</span><span class="at">Temperature(°C)</span><span class="st">`</span>,</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">humidity =</span> <span class="st">`</span><span class="at">Humidity(%)</span><span class="st">`</span>,</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">wind_speed =</span> <span class="st">`</span><span class="at">Wind speed (m/s)</span><span class="st">`</span>,</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">visibility =</span> <span class="st">`</span><span class="at">Visibility (10m)</span><span class="st">`</span>,</span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">dew_point =</span> <span class="st">`</span><span class="at">Dew point temperature(°C)</span><span class="st">`</span>,</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">sun_radiation =</span> <span class="st">`</span><span class="at">Solar Radiation (MJ/m2)</span><span class="st">`</span>,</span>
+<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">rainfall =</span> <span class="st">`</span><span class="at">Rainfall(mm)</span><span class="st">`</span>,</span>
+<span id="cb15-12"><a href="#cb15-12" aria-hidden="true" tabindex="-1"></a>  <span class="at">snowfall =</span> <span class="st">`</span><span class="at">Snowfall (cm)</span><span class="st">`</span>,</span>
+<span id="cb15-13"><a href="#cb15-13" aria-hidden="true" tabindex="-1"></a>  <span class="at">season =</span> Seasons,</span>
+<span id="cb15-14"><a href="#cb15-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">holiday =</span> Holiday,</span>
+<span id="cb15-15"><a href="#cb15-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">functional_hour =</span> <span class="st">`</span><span class="at">Functioning Day</span><span class="st">`</span></span>
+<span id="cb15-16"><a href="#cb15-16" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="analysis" class="level2">
+<h2 class="anchored" data-anchor-id="analysis">Analysis</h2>
+<p>Now that the data is formatted ideally, we can do some basic analysis.</p>
+<ol start="6" type="1">
+<li>First, let’s observe summary statistics.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(clean_bike_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>      date              rent_count          hour            temp       
+ Min.   :2017-12-01   Min.   :   0.0   Min.   : 0.00   Min.   :-17.80  
+ 1st Qu.:2018-03-02   1st Qu.: 191.0   1st Qu.: 5.75   1st Qu.:  3.50  
+ Median :2018-06-01   Median : 504.5   Median :11.50   Median : 13.70  
+ Mean   :2018-06-01   Mean   : 704.6   Mean   :11.50   Mean   : 12.88  
+ 3rd Qu.:2018-08-31   3rd Qu.:1065.2   3rd Qu.:17.25   3rd Qu.: 22.50  
+ Max.   :2018-11-30   Max.   :3556.0   Max.   :23.00   Max.   : 39.40  
+    humidity       wind_speed      visibility     dew_point      
+ Min.   : 0.00   Min.   :0.000   Min.   :  27   Min.   :-30.600  
+ 1st Qu.:42.00   1st Qu.:0.900   1st Qu.: 940   1st Qu.: -4.700  
+ Median :57.00   Median :1.500   Median :1698   Median :  5.100  
+ Mean   :58.23   Mean   :1.725   Mean   :1437   Mean   :  4.074  
+ 3rd Qu.:74.00   3rd Qu.:2.300   3rd Qu.:2000   3rd Qu.: 14.800  
+ Max.   :98.00   Max.   :7.400   Max.   :2000   Max.   : 27.200  
+ sun_radiation       rainfall          snowfall          season    
+ Min.   :0.0000   Min.   : 0.0000   Min.   :0.00000   Autumn:2184  
+ 1st Qu.:0.0000   1st Qu.: 0.0000   1st Qu.:0.00000   Spring:2208  
+ Median :0.0100   Median : 0.0000   Median :0.00000   Summer:2208  
+ Mean   :0.5691   Mean   : 0.1487   Mean   :0.07507   Winter:2160  
+ 3rd Qu.:0.9300   3rd Qu.: 0.0000   3rd Qu.:0.00000                
+ Max.   :3.5200   Max.   :35.0000   Max.   :8.80000                
+       holiday     functional_hour
+ Holiday   : 432   No : 295       
+ No Holiday:8328   Yes:8465       
+                                  
+                                  
+                                  
+                                  </code></pre>
+</div>
+</div>
+<p>There are <code>295</code> observations occurring within a non-functional hour, rendering those observations irrelevant to our analysis, so we will need to remove them from our data set.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>functional_bike_data <span class="ot">&lt;-</span> clean_bike_data <span class="sc">|&gt;</span> <span class="fu">filter</span>(</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  functional_hour <span class="sc">==</span> <span class="st">"Yes"</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(functional_bike_data<span class="sc">$</span>functional_hour)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  No  Yes 
+   0 8465 </code></pre>
+</div>
+</div>
+<ol start="7" type="1">
+<li>Now that we have a fully functional, tidied data set, let’s perform some analyses on it. We will summarize across the hours so each day has one observation.</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>bike_data <span class="ot">&lt;-</span> functional_bike_data <span class="sc">|&gt;</span> <span class="fu">group_by</span>(date, season, holiday) <span class="sc">|&gt;</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">total_rent_count =</span> <span class="fu">sum</span>(rent_count),</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">total_rainfall =</span> <span class="fu">sum</span>(rainfall),</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">total_snowfall =</span> <span class="fu">sum</span>(snowfall),</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_temp =</span> <span class="fu">mean</span>(temp),</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_humidity =</span> <span class="fu">mean</span>(humidity),</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_wind_speed =</span> <span class="fu">mean</span>(wind_speed),</span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_visibility =</span> <span class="fu">mean</span>(visibility),</span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_dew_point =</span> <span class="fu">mean</span>(dew_point),</span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">mean_sun_radiation =</span> <span class="fu">mean</span>(sun_radiation)</span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>`summarise()` has regrouped the output.
+ℹ Summaries were computed grouped by date, season, and holiday.
+ℹ Output is grouped by date and season.
+ℹ Use `summarise(.groups = "drop_last")` to silence this message.
+ℹ Use `summarise(.by = c(date, season, holiday))` for per-operation grouping
+  (`?dplyr::dplyr_by`) instead.</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="fu">head</span>(bike_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 6 × 12
+# Groups:   date, season [6]
+  date       season holiday    total_rent_count total_rainfall total_snowfall
+  &lt;date&gt;     &lt;fct&gt;  &lt;fct&gt;                 &lt;dbl&gt;          &lt;dbl&gt;          &lt;dbl&gt;
+1 2017-12-01 Winter No Holiday             9539            0              0  
+2 2017-12-02 Winter No Holiday             8523            0              0  
+3 2017-12-03 Winter No Holiday             7222            4              0  
+4 2017-12-04 Winter No Holiday             8729            0.1            0  
+5 2017-12-05 Winter No Holiday             8307            0              0  
+6 2017-12-06 Winter No Holiday             6669            1.3            8.6
+# ℹ 6 more variables: mean_temp &lt;dbl&gt;, mean_humidity &lt;dbl&gt;,
+#   mean_wind_speed &lt;dbl&gt;, mean_visibility &lt;dbl&gt;, mean_dew_point &lt;dbl&gt;,
+#   mean_sun_radiation &lt;dbl&gt;</code></pre>
+</div>
+</div>
+<ol start="8" type="1">
+<li>Lorem ipsum</li>
+</ol>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(bike_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>      date               season         holiday    total_rent_count
+ Min.   :2017-12-01   Autumn:81   Holiday   : 17   Min.   :  977   
+ 1st Qu.:2018-02-27   Spring:90   No Holiday:336   1st Qu.: 6967   
+ Median :2018-05-28   Summer:92                    Median :18563   
+ Mean   :2018-05-28   Winter:90                    Mean   :17485   
+ 3rd Qu.:2018-08-24                                3rd Qu.:26285   
+ Max.   :2018-11-30                                Max.   :36149   
+ total_rainfall   total_snowfall     mean_temp       mean_humidity  
+ Min.   : 0.000   Min.   : 0.000   Min.   :-14.738   Min.   :22.25  
+ 1st Qu.: 0.000   1st Qu.: 0.000   1st Qu.:  3.304   1st Qu.:47.58  
+ Median : 0.000   Median : 0.000   Median : 13.738   Median :57.17  
+ Mean   : 3.576   Mean   : 1.863   Mean   : 12.776   Mean   :58.17  
+ 3rd Qu.: 0.500   3rd Qu.: 0.000   3rd Qu.: 22.592   3rd Qu.:67.71  
+ Max.   :95.500   Max.   :78.700   Max.   : 33.742   Max.   :95.88  
+ mean_wind_speed  mean_visibility  mean_dew_point    mean_sun_radiation
+ Min.   :0.6625   Min.   : 214.3   Min.   :-27.750   Min.   :0.02917   
+ 1st Qu.:1.3042   1st Qu.:1087.0   1st Qu.: -5.188   1st Qu.:0.28333   
+ Median :1.6583   Median :1557.8   Median :  4.612   Median :0.56500   
+ Mean   :1.7261   Mean   :1434.0   Mean   :  3.954   Mean   :0.56773   
+ 3rd Qu.:1.9542   3rd Qu.:1874.3   3rd Qu.: 14.921   3rd Qu.:0.82000   
+ Max.   :4.0000   Max.   :2000.0   Max.   : 25.038   Max.   :1.21667   </code></pre>
+</div>
+</div>
 
 
+</section>
+</section>
 
 </main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
