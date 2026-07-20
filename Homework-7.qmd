@@ -2,5 +2,296 @@
 title: "Homework-7"
 author: Bryan Sandor, Merilyn Thomas, and Tyler White
 format: html
+editor: visual
 ---
 
+```{r}
+library(tidyverse)
+library(readr)
+library(lubridate)
+library(janitor)
+library(corrplot)
+library(tidymodels)
+```
+
+
+## Basic Modeling Practice
+
+### Reading Data
+
+In this homework, we will do some structured practice with fitting linear models in R. The dataset from the UCI Machine Learning Repository containing daily bike sharing rentals in Seoul. Our goal is to perform an exploratory data analysis, clean the data, and fit various multiple linear regression models to predict daily bike counts.
+
+```{r}
+bike_data <- read_csv("SeoulBikeData.csv", locale = locale(encoding="latin1"))
+```
+
+### EDA
+
+#### Data Processing
+
+Before fitting any models, conduct  basic data cleaning to prepare our data for usage. First, check for missing values and verify data types to make sure the columns were read in correctly. Check the column types and the values within the columns go make sure they make sense. 
+
+```{r}
+# Check structure of data
+str(bike_data)
+
+# Check for missing values
+colSums(is.na(bike_data)) 
+```
+
+None of the columns have missing values! Note that the `Date` column has been read in as a character type, so this column needs to be processed further. The categorical variables `Seasons`, `Holiday`, and `Functioning Day` have also been read in as character type, so these will be converted to factor type for later analysis. The `Date` column is currently stored as a character string with the format day/month/year. This will be converted into a usable date object using the `lubridate` library.
+
+```{r Date Conversion}
+#Convert the Date column into an actual date 
+bike_clean <- bike_data |>
+  mutate(Date = dmy(Date))
+```
+
+Turn the categorical variables and make sure they are read as factors.
+
+```{r Characters to Factors}
+#Turn the character variables Seasons, Holiday, and Functioning Day) into factors.
+bike_clean <- bike_clean |>
+  mutate(Seasons = as.factor(Seasons),
+         Holiday = as.factor(Holiday),
+         `Functioning Day` = as.factor(`Functioning Day`))
+
+head(bike_clean)
+```
+
+Rename all the variables to easy names.
+
+```{r}
+bike_clean <- bike_clean |>
+  clean_names() # Replaces all spaces with '_' and makes all letters lowercase.
+names(bike_clean)
+```
+
+#### Exploratory Data Analysis
+
+Start completing basic exploratory data analysis (EDA). Create summary statistics as they relate to the bike rental count. View these statistics across some categorical variables as well.
+
+```{r}
+# Summary of rented_bike_count variable.
+summary(bike_clean$rented_bike_count)
+
+# Find unique values for each categorical variable
+unique(bike_clean$seasons)
+unique(bike_clean$holiday)
+unique(bike_clean$functioning_day)
+```
+
+Since  `functioning_day` variable only has Yes or No values, this means that the bike sharing system was either operable or inoperable that hour. If the system was inoperable, then there is no useful information about bike rentals for that hour. In this case, remove observations that show the system was not operating.
+
+```{r}
+table(bike_clean$functioning_day) # 295 "No " observations
+
+bike_clean <- bike_clean |>
+  filter(functioning_day == "Yes")
+```
+
+The data is currently given as hourly observations. Summarize across the hours so that each day has one observation associated with it. Group the data by `date`, `seasons`, and `holiday`. Find the sum of the `rented_bike_count`, `rainfall`, and `snowfall` variables. Include the mean of all the weather related variables.
+
+```{r}
+daily_bike_data <- bike_clean %>%
+  group_by(date, seasons, holiday) %>%
+  summarise(
+    total_bike_count = sum(rented_bike_count),
+    avg_temp_c = mean(temperature_c, na.rm = TRUE),
+    avg_humidity_pct = mean(humidity_percent, na.rm = TRUE),
+    avg_windspeed_m_s = mean(wind_speed_m_s, na.rm = TRUE),
+    avg_visibility_10m = mean(visibility_10m, na.rm = TRUE),
+    avg_dew_point_temp_c = mean(dew_point_temperature_c, na.rm = TRUE),
+    avg_solar_radiation_mj_m2 = mean(solar_radiation_mj_m2, na.rm = TRUE),
+    total_rainfall_mm = sum(rainfall_mm, na.rm = TRUE),
+    total_snowfall_cm = sum(snowfall_cm, na.rm = TRUE)
+  )
+
+head(daily_bike_data)
+```
+
+The `daily_bike_data` tibble will be the new data that will be analyzed! Recreate the basic summary statistics and then create some plots to explore variable relationships. View a correlation matrix between numeric variables to see if the data shows any significant correlations.
+
+```{r}
+# Summary of total_bike_count variable on a given day of the year.
+summary(daily_bike_data$total_bike_count)
+```
+
+```{r Corr Plot}
+num_vars <- daily_bike_data[ , 4:12]
+
+corrplot(cor(num_vars))
+```
+
+
+By looking at the correlation plot above, the total bike rental count has a strong, positive correlation with the average temperature and solar radiation. This makes sense as more bikes being rented on a warm, sunny day rather than a cold, cloudy day.
+
+#### Split the Data
+
+Splitting `daily_bike_data` into training and testing sets (75/25 split).
+
+```{r Splitting}
+set.seed(75)
+
+bike_split <- initial_split(daily_bike_data, prop = 0.75, strata = seasons)
+bike_train <- training(bike_split)
+bike_test <- testing(bike_split)
+```
+
+Create a 10 fold cross-validation (CV) split on the training set.
+
+```{r 10 Fold CV}
+bike_folds <- vfold_cv(bike_train, v = 10)
+```
+
+#### Fitting MLR Models
+
+Bike data is ready for fitting linear regression models! First, create some recipes.
+
+For the 1st recipe, ignore the `date` variable for modeling and instead use it to create a weekday/weekend (factor) variable.
+
+```{r Recipe 1}
+bike_recipe_1 <- recipe(total_bike_count ~ ., data = bike_train) |>
+  update_role(date, new_role = "ID") |> # Give 'date' an ID to keep it, but not for modeling.
+  step_date(date, features = "dow", label = TRUE) |> # Pull out week days from date.
+  
+  # Create new weekday/weekend factor variable.
+  step_mutate(
+    day_type = factor(if_else(date_dow %in% c("Sat", "Sun"), "weekend", "weekday"))) |>
+  
+  step_rm(date_dow) |> # Remove intermediate day of week variable.
+  step_normalize(all_numeric_predictors()) |> # Standardize num vars.
+  step_dummy(all_nominal_predictors()) |> # Dummy variables for cat vars.
+  step_zv(all_predictors()) # For zero-variance predictor that has no information within the column.
+
+# Check summary
+summary(bike_recipe_1)
+```
+
+For the 2nd recipe, repeat the steps above, as in recipe 1, but now add in **interactions** between seasons and holiday, seasons and temp, temp and rainfall.
+
+```{r Recipe 2}
+bike_recipe_2 <- recipe(total_bike_count ~ ., data = bike_train) |>
+  update_role(date, new_role = "ID") |> # Give 'date' an ID
+  step_date(date, features = "dow", label = TRUE) |> # Pull out week days
+  
+  # Create weekday/weekend variable
+  step_mutate(
+    day_type = factor(if_else(date_dow %in% c("Sat", "Sun"), "weekend", "weekday"))) |>
+  
+  step_rm(date_dow) |> # Remove intermediate variable
+  
+    step_normalize(all_numeric_predictors()) |> # Standardize
+  
+  step_dummy(all_nominal_predictors()) |> # Dummy variables
+  
+  # Interactions
+  step_interact( ~ starts_with("seasons_"):starts_with("holiday_")) |> # seasons x holiday
+  step_interact( ~ starts_with("seasons_"):starts_with("avg_temp_c")) |> # seasons x temp
+  step_interact( ~ starts_with("avg_temp_c"):starts_with("total_rainfall_mm")) |> # temp x rainfall
+  
+  step_zv(all_predictors())
+
+summary(bike_recipe_2)
+```
+
+For the 3rd and final recipe, repeat the steps above, as in recipe 2, but now add in **quadratic terms** for each numeric predictor.
+
+```{r Recipe 3}
+bike_recipe_3 <- recipe(total_bike_count ~ ., data = bike_train) |>
+  update_role(date, new_role = "ID") |> # Give 'date' an ID
+  step_date(date, features = "dow", label = TRUE) |> # Pull out week days
+  
+  # Create weekday/weekend variable
+  step_mutate(
+    day_type = factor(if_else(date_dow %in% c("Sat", "Sun"), "weekend", "weekday"))) |>
+  
+  step_rm(date_dow) |> # Remove intermediate variable
+  
+  step_poly(all_numeric_predictors(), degree = 2) |> # ADD IN QUADRATIC TERMS
+  
+    step_normalize(all_numeric_predictors()) |> # Standardize
+
+    step_dummy(all_nominal_predictors()) |> # Dummy variables
+
+  
+# Interactions
+  step_interact( ~ starts_with("seasons_"):starts_with("holiday_")) |> # seasons x holiday
+  step_interact( ~ starts_with("seasons_"):starts_with("avg_temp_c")) |> # seasons x temp
+  step_interact( ~ starts_with("avg_temp_c"):starts_with("total_rainfall_mm")) |> # temp x rainfall
+  
+  step_zv(all_predictors())
+
+summary(bike_recipe_3)
+```
+
+Finally, set up linear model fit to use the “lm” engine. Fit the models using 10 fold CV, then consider the training set CV error to choose a best model.
+```{r Additional Packages}
+library(parsnip)
+library(workflows)
+library(broom)
+```
+
+Here, start by building a model specification. As stated earlier, using a *linear model* on  bike data.
+```{r Model Specification}
+lm_mod <- 
+  linear_reg() |> 
+  set_engine("lm")
+```
+
+Then, create some model workflows, which pair models and recipes together. Do this for all three recipes.
+```{r Workflows}
+bike_wf1 <- 
+  workflow() |>
+  add_model(lm_mod) |>
+  add_recipe(bike_recipe_1)
+
+bike_wf2 <- 
+  workflow() |>
+  add_model(lm_mod) |>
+  add_recipe(bike_recipe_2)
+
+bike_wf3 <- 
+  workflow() |>
+  add_model(lm_mod) |>
+  add_recipe(bike_recipe_3)
+```
+
+Next, fit the models using 10 fold CV.
+```{r}
+set.seed(75)
+
+cv_wf1 <- bike_wf1 |>
+  fit_resamples(bike_folds)
+
+cv_wf2 <- bike_wf2 |>
+  fit_resamples(bike_folds)
+
+cv_wf3 <- bike_wf3 |>
+  fit_resamples(bike_folds)
+```
+
+Now, look at the training set CV error to choose the best model.
+```{r Observe RMSE}
+collect_metrics(cv_wf1)
+collect_metrics(cv_wf2)
+collect_metrics(cv_wf3) # Lowest RMSE
+```
+
+Since the third model seems to have the lowest RMSE, fit this model to the entire training data set. Then, compute the RMSE metric on the test set.
+```{r}
+best_fit <- bike_wf3 |>
+  last_fit(bike_split)
+
+best_fit |> collect_metrics()
+```
+
+To end, obtain the final model (fit on the entire training set) coefficient table.
+
+```{r}
+final_model_coeffs <- best_fit |>
+  extract_fit_parsnip() |>
+  tidy()
+
+final_model_coeffs
+```
