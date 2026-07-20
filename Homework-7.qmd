@@ -4,6 +4,9 @@ author: Bryan Sandor, Merilyn Thomas, and Tyler White
 format: html
 editor_options: 
   chunk_output_type: console
+execute:
+  warning: false
+  message: false
 ---
 
 # Preamble
@@ -12,6 +15,7 @@ The purpose of this homework is to practice with fitting linear models in `R`. T
 ```{r packages}
 library(tidyverse)
 library(tidymodels)
+library(ggplot2)
 ```
 
 
@@ -87,7 +91,7 @@ clean_bike_data <- clean_bike_data |> rename(
 )
 ```
 
-## Analysis
+## Fine-Tuning
 Now that the data is formatted ideally, we can do some basic analysis.
 
 6. First, let's observe summary statistics.
@@ -125,9 +129,85 @@ bike_data <- functional_bike_data |> group_by(date, season, holiday) |>
 head(bike_data)
 ```
 
-8. Lorem ipsum
+## Analysis
+### Numeric Summary
+8. We have the data set we need, so let's perform some basic analyses on them, beginning with a simple summary.
 
-```{r}
+```{r final_summary}
 summary(bike_data)
 ```
 
+### Graphs
+Now let's examine some plots. First, let's relate rainfall to total rentals.
+
+```{r rainfall_v_rentals_graph}
+ggplot(data = bike_data,
+       aes(x = total_rainfall, y = total_rent_count)) +
+  geom_jitter(width = 1) +
+  geom_smooth(method = lm) +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 40000)) +
+  labs(x = "Total Rainfall (mm)",
+       y = "Total Bike Rentals",
+       title = "Rainfall vs Bike Rentals")
+```
+
+It looks like an inverse relation exists between rainfall and rentals. Now let's do the same but for snowfall. One would assume a similar relationship exists.
+
+```{r snowfall_v_rentals_graph}
+ggplot(data = bike_data,
+       aes(x = total_snowfall, y = total_rent_count)) +
+  geom_jitter(width = 1) +
+  geom_smooth(method = lm) +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 40000)) +
+  labs(x = "Total Snowfall (cm)",
+       y = "Total Bike Rentals",
+       title = "Snowfall vs Bike Rentals")
+```
+
+Not surprisingly, this seems more stark; after all, snow is more dangerous for bike rides and some people even prefer to ride in the rain. Let's examine the rentals across each of the four seasons.
+
+```{r seasonal_rentals_graph}
+ggplot(data = bike_data,
+       aes(x = season, y = total_rent_count)) +
+  geom_col() +
+  labs(x = "Season",
+       y = "Total Bike Rentals",
+       title = "Seasonal Bike Rentals")
+```
+
+It appears people prefer sunny weather or cooler, but not frigid, temperatures, and this is practical. Let's touch on this last thought with two more comparisons: solar radiation and temperature, respectively.
+
+```{r solar_radiation_vs_rentals_graph}
+ggplot(data = bike_data,
+       aes(x = mean_sun_radiation, y = total_rent_count)) +
+  geom_point() +
+  geom_smooth(method = lm) +
+  labs(x = "Solar Radiation (MJ/m^2)",
+       y = "Total Bike Rentals",
+       title = "Solar Radiation vs Bike Rentals")
+```
+
+Indeed, sunnier weather seems directly proportional to bike rentals, albeit not within as narrow a band as our rain or snow fall.
+
+```{r temperature_vs_rentals_graph}
+ggplot(data = bike_data,
+       aes(x = mean_temp, y = total_rent_count)) +
+  geom_point() +
+  geom_smooth(method = lm) +
+  labs(x = "Temperature (C)",
+       y = "Total Bike Rentals",
+       title = "Temperature vs Bike Rentals")
+```
+
+As with the sunnier weather, temperature seems directly proportional to bike rentals.
+
+### Correlation
+Finally, let's explore combinations of correlations among numeric variables.
+
+```{r correlation}
+cor(bike_data[,4:12]) # uses just the numeric columns
+```
+
+The highest correlations with the number of rentals appears to be temperature, solar radiation, and a variable we did not explore in the graphs: dew point, with the weakest as humidity, visibility, and wind speed. It surprises the author that rainfall and snowfall were not more highly correlated.
+
+# Modelling
