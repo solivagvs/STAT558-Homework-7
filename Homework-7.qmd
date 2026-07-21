@@ -16,6 +16,9 @@ The purpose of this homework is to practice with fitting linear models in `R`. T
 library(tidyverse)
 library(tidymodels)
 library(ggplot2)
+library(parsnip)
+library(workflows)
+library(broom)
 ```
 
 
@@ -211,3 +214,153 @@ cor(bike_data[,4:12]) # uses just the numeric columns
 The highest correlations with the number of rentals appears to be temperature, solar radiation, and a variable we did not explore in the graphs: dew point, with the weakest as humidity, visibility, and wind speed. It surprises the author that rainfall and snowfall were not more highly correlated.
 
 # Modelling
+## Split the Data
+First we split the data into a training and test set (75/25 split), stratified across the seasons, creating a 10 fold cross-validation (CV) split.
+
+```{r data_split}
+set.seed(44)
+
+bike_split <- initial_split(bike_data,
+                            prop = 0.75,
+                            strata = season)
+
+train_data <- training(bike_split)
+test_data <- testing(bike_split)
+
+cv_folds <- vfold_cv(train_data,
+                     v = 10,
+                     strata = season)
+```
+
+## Fitting MLR Models
+### First Recipe
+For our first recipe, we want to remove the `date` variable as a predictor, but use it to create a new variable designating whether the date fell on a weekday or weekend. Then, we standardize all the numeric data (converts all the data to a $z$-score for its corresponding variable) and craft a dummy variable for the season, holiday, and our new workweek factors.
+
+```{r first_recipe}
+bike_rec_1 <- recipe(total_rent_count ~ .,
+                     data = train_data) |>
+  update_role(date,
+              new_role = "date") |> # removes date as predictor
+  step_date(date,
+            features = "dow",
+            label = TRUE) |> # returns the day of the week (dow)
+  step_mutate(workweek = factor(
+    if_else(date_dow %in% c("Sat", "Sun"),
+    "weekend",
+    "weekday"))) |> # creates new variable as factor for weekend or weekday
+  step_rm(date_dow) |> # removes temporary variable from previous step
+  step_normalize(all_numeric_predictors()) |> # standardizes all numeric data
+  step_dummy(all_nominal_predictors()) # "dummifies" all categorical data
+
+summary(bike_rec_1) # indicates roles of variables
+```
+
+### Second Recipe
+The second recipe is identical to the first, except we add in interactions between seasons and holiday; seasons and temp; and temp and rainfall.
+
+```{r second_recipe}
+bike_rec_2 <- recipe(total_rent_count ~ .,
+                     data = train_data) |>
+  update_role(date,
+              new_role = "date") |>
+  step_date(date,
+            features = "dow",
+            label = TRUE) |>
+  step_mutate(workweek = factor(
+    if_else(date_dow %in% c("Sat", "Sun"),
+    "weekend",
+    "weekday"))) |>
+  step_rm(date_dow) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors()) |> # end of first recipe
+  step_interact( ~ starts_with("season"):starts_with("holiday")) |>
+  step_interact( ~ starts_with("season"):starts_with("mean_temp")) |>
+  step_interact( ~ starts_with("mean_temp"):starts_with("total_rainfall"))
+```
+
+### Third Recipe
+The last recipe is identical to the second, except we now include quadratic terms for each of the 10 numeric predictors.
+
+```{r third_recipe}
+bike_rec_3 <- recipe(total_rent_count ~ .,
+                     data = train_data) |>
+  update_role(date,
+              new_role = "date") |>
+  step_date(date,
+            features = "dow",
+            label = TRUE) |>
+  step_mutate(workweek = factor(
+    if_else(date_dow %in% c("Sat", "Sun"),
+    "weekend",
+    "weekday"))) |>
+  step_rm(date_dow) |>
+  step_poly(all_numeric_predictors(), degree = 2) |> # adds quadratic terms
+  step_normalize(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors()) |> 
+  step_interact( ~ starts_with("season"):starts_with("holiday")) |>
+  step_interact( ~ starts_with("season"):starts_with("mean_temp")) |>
+  step_interact( ~ starts_with("mean_temp"):starts_with("total_rainfall"))
+```
+
+### Model Fit
+Now we can set up our linear model fit to use the "lm" engine.
+
+```{r lm_fit}
+bike_lm <- linear_reg() |>
+  set_engine("lm")
+```
+
+We continue by making workflows for each of the three recipes.
+
+```{r workflows}
+bike_workflow_1 <- workflow() |>
+  add_model(bike_lm) |>
+  add_recipe(bike_rec_1)
+  
+bike_workflow_2 <- workflow() |>
+  add_model(bike_lm) |> 
+  add_recipe(bike_rec_2)
+  
+bike_workflow_3 <- workflow() |>
+  add_model(bike_lm) |> 
+  add_recipe(bike_rec_3)
+```
+
+Then we fit the models using our previous 10 fold CV.
+
+```{r fit_models}
+cv_bike_1 <- bike_workflow_1 |>
+  fit_resamples(cv_folds)
+
+cv_bike_2 <- bike_workflow_2 |>
+  fit_resamples(cv_folds)
+
+cv_bike_3 <- bike_workflow_3 |>
+  fit_resamples(cv_folds)
+```
+
+We need to see which of the three models works best by examining the CV errors.
+
+```{r CV_errors}
+collect_metrics(cv_bike_1)
+collect_metrics(cv_bike_2)
+collect_metrics(cv_bike_3)
+```
+
+# Final Model
+We see the third model has the lowest root-mean squared error (RMSE) and thus we will use it as a model to fit on the entire training set.
+
+```{r best_model_fit}
+bike_best_model <- bike_workflow_3 |>
+  last_fit(bike_split)
+
+collect_metrics(bike_best_model)
+```
+
+Finally, to "visualize" the model, we will extract the coefficients.
+
+```{r model_coefficients}
+bike_best_model |> extract_fit_parsnip() |>
+  tidy() |>
+  print(n = Inf)
+```
